@@ -47,6 +47,7 @@ import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.view.animation.Interpolator;
+import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
@@ -444,6 +445,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
      * Resets the view so it can be recycled.
      */
     public void reset() {
+        resetIconScale();
         mDotInfo = null;
         mDotAvatar = null;
         mLastDotCount = 0;
@@ -909,6 +911,32 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         if (!mIgnorePressedStateChange) {
             super.refreshDrawableState();
         }
+    }
+
+    private static final Interpolator ICON_RELEASE = new OvershootInterpolator(2.5f);
+
+    @Override
+    protected void drawableStateChanged() {
+        boolean wasPressed = mIcon != null && mIcon.isPressed;
+        super.drawableStateChanged();
+        if (mIcon == null || mIcon.isPressed == wasPressed || !mIcon.isVisible()
+                || !mIcon.isAnimationEnabled() || !ValueAnimator.areAnimatorsEnabled()
+                || !(getTag() instanceof ItemInfoWithIcon) || isMultiSpan()
+                || !(mDisplay == DISPLAY_WORKSPACE || mDisplay == DISPLAY_FOLDER
+                        || displayIsAppDrawer())) {
+            return;
+        }
+
+        // Retarget the drawable's own clock. Drag and app launch read getAnimatedScale()
+        // from this drawable, and the label and notification dot must stay stationary.
+        ObjectAnimator scale = mIcon.scaleAnimation;
+        if (scale == null || mIcon.isHovered) return;
+        float current = mIcon.getAnimatedScale();
+        scale.cancel();
+        scale.setFloatValues(current, mIcon.isPressed ? 0.87f : 1f);
+        scale.setDuration(mIcon.isPressed ? 75 : 320);
+        scale.setInterpolator(mIcon.isPressed ? OOS_PRESS_INTERPOLATOR : ICON_RELEASE);
+        scale.start();
     }
 
     @Override
