@@ -27,8 +27,6 @@ import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.RenderEffect;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.media.MediaMetadata;
@@ -101,7 +99,6 @@ public class SpotlightView extends AbstractFloatingView
     private static final int MORPH_CLOSE_DURATION_MS = 340;
     private static final float PILL_HANDOFF = 0.06f;
     private static final int SWIPE_DISTANCE_DP = 160;
-    private static final int REFRESH_BLUR_DP = 6;
     private static final float REFRESH_ALPHA = 0.7f;
     private static final int REFRESH_IN_DURATION_MS = 140;
     private static final int REFRESH_OUT_DURATION_MS = 260;
@@ -214,9 +211,6 @@ public class SpotlightView extends AbstractFloatingView
         mRefreshAnimator.setInterpolator(OPEN_INTERPOLATOR);
         mRefreshAnimator.addUpdateListener(a -> {
             mRefreshProgress = (float) a.getAnimatedValue();
-            float radius = dp(REFRESH_BLUR_DP) * mRefreshProgress;
-            mResults.setRenderEffect(radius < 0.5f ? null
-                    : RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL));
             applyResultsAlpha();
         });
         mRefreshAnimator.start();
