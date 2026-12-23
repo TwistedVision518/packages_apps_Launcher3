@@ -119,6 +119,8 @@ public class RectFSpringAnim extends ReleaseCheck {
     private SpringAnimation mRectYSpring;
     private SpringAnimation mRectScaleAnim;
     private boolean mAnimsStarted;
+    @Nullable private OnSettledListener mOnSettled;
+    private float mStartSpeed;
     private boolean mRectXAnimEnded;
     private boolean mRectYAnimEnded;
     private boolean mRectScaleAnimEnded;
@@ -215,6 +217,15 @@ public class RectFSpringAnim extends ReleaseCheck {
         mAnimatorListeners.add(animatorListener);
     }
 
+    /** Runs after the target is visible again, only if all three springs settled naturally. */
+    public interface OnSettledListener {
+        void onSettled(float travelX, float travelY, float speedPxPerMs);
+    }
+
+    public void setOnSettledListener(OnSettledListener listener) {
+        mOnSettled = listener;
+    }
+
     private static synchronized void ensureConstantsLoaded(Context context) {
         if (sConstantsLoaded) return;
         ResourceProvider rp = DynamicResource.provider(context);
@@ -239,13 +250,16 @@ public class RectFSpringAnim extends ReleaseCheck {
      */
     public void start(Context context, @Nullable DeviceProfile profile, PointF velocityPxPerMs) {
         ensureConstantsLoaded(context);
+        if (mOnSettled != null) mStartSpeed = velocityPxPerMs.length();
 
         // Only tell caller that we ended if both x and y animations have ended.
         OnAnimationEndListener onXEndListener = ((animation, canceled, centerX, velocityX) -> {
+            if (canceled) mOnSettled = null;
             mRectXAnimEnded = true;
             maybeOnEnd();
         });
         OnAnimationEndListener onYEndListener = ((animation, canceled, centerY, velocityY) -> {
+            if (canceled) mOnSettled = null;
             mRectYAnimEnded = true;
             maybeOnEnd();
         });
@@ -305,6 +319,7 @@ public class RectFSpringAnim extends ReleaseCheck {
                         .setMaxValue(1f)
                         .setMinimumVisibleChange(minVisibleChange)
                         .addEndListener((animation, canceled, value, velocity) -> {
+                            if (canceled) mOnSettled = null;
                             mRectScaleAnimEnded = true;
                             maybeOnEnd();
                         });
@@ -322,6 +337,8 @@ public class RectFSpringAnim extends ReleaseCheck {
     }
 
     public void end() {
+        // Fast finishes and cancellations also run the ordinary end listeners.
+        mOnSettled = null;
         if (mAnimsStarted) {
             if (mRectXSpring.canSkipToEnd()) {
                 mRectXSpring.skipToEnd();
@@ -394,9 +411,14 @@ public class RectFSpringAnim extends ReleaseCheck {
         if (mAnimsStarted && isEnded()) {
             mAnimsStarted = false;
             setCanRelease(true);
+            OnSettledListener settled = mOnSettled;
+            mOnSettled = null;
+            float dx = mTargetRect.centerX() - mStartRect.centerX();
+            float dy = mTargetRect.centerY() - mStartRect.centerY();
             for (Animator.AnimatorListener animatorListener : mAnimatorListeners) {
                 animatorListener.onAnimationEnd(null);
             }
+            if (settled != null) settled.onSettled(dx, dy, mStartSpeed);
         }
     }
 

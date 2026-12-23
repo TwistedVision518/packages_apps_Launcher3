@@ -913,6 +913,14 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         }
     }
 
+    /** Called once the closing window has handed rendering back to this icon. */
+    public void playLandingImpact(float dx, float dy, float speedPxPerMs) {
+        if (getParent() instanceof ShortcutAndWidgetContainer container && mIsIconVisible
+                && isShown() && !isPressed() && !isMultiSpan()) {
+            container.playLandingImpact(this, dx, dy, speedPxPerMs);
+        }
+    }
+
     private static final Interpolator ICON_RELEASE = new OvershootInterpolator(2.5f);
 
     @Override

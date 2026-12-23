@@ -24,6 +24,7 @@ import static com.android.launcher3.CellLayout.WORKSPACE;
 import static com.android.launcher3.util.MultiTranslateDelegate.INDEX_BUBBLE_ADJUSTMENT_ANIM;
 import static com.android.launcher3.util.MultiTranslateDelegate.INDEX_WIDGET_CENTERING;
 
+import android.animation.ValueAnimator;
 import android.app.WallpaperManager;
 import android.appwidget.AppWidgetHostView;
 import android.content.Context;
@@ -65,6 +66,8 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
     @ContainerType
     private final int mContainerType;
     private final WallpaperManager mWallpaperManager;
+
+    @Nullable private IconLandingImpact mLandingImpact;
 
     private int mCellWidth;
     private int mCellHeight;
@@ -676,12 +679,32 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         return (mWidgetLayerEnabledMask & WIDGET_LAYER_MANUAL) != 0;
     }
 
+    void playLandingImpact(BubbleTextView icon, float dx, float dy, float speedPxPerMs) {
+        if ((mContainerType != WORKSPACE && mContainerType != HOTSEAT)
+                || !ValueAnimator.areAnimatorsEnabled() || !isAttachedToWindow()
+                || mCellWidth <= 0 || mCellHeight <= 0) return;
+        if (mLandingImpact == null) mLandingImpact = new IconLandingImpact();
+        mLandingImpact.start(this, icon, mCellWidth + mBorderSpace.x,
+                mCellHeight + mBorderSpace.y, dx, dy, speedPxPerMs);
+    }
+
+    @Override
+    public void onViewRemoved(View child) {
+        if (mLandingImpact != null) mLandingImpact.cancel();
+        super.onViewRemoved(child);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (mLandingImpact != null) mLandingImpact.cancel();
+        super.onDetachedFromWindow();
+    }
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
-        if (ev.getAction() == ACTION_DOWN && getAlpha() == 0) {
-            // Dont let children handle touch, if we are not visible.
-            return true;
+        if (ev.getActionMasked() == ACTION_DOWN) {
+            if (mLandingImpact != null) mLandingImpact.cancel();
+            if (getAlpha() == 0) return true;
         }
         return super.onInterceptTouchEvent(ev);
     }
