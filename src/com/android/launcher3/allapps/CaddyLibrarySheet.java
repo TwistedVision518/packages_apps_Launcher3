@@ -219,7 +219,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
                         R.drawable.ic_edit, R.string.caddy_edit_category);
                 editBtn.setOnClickListener(v -> {
                     close(false);
-                    editCategory(mActivityContext, category, mAllApps, mSourceView,
+                    editCategory(mActivityContext, category, mAllApps, null,
                             mOnChanged != null ? mOnChanged : () -> { });
                 });
                 LayoutParams editLp = new LayoutParams(dp(44), dp(44));
@@ -572,6 +572,9 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
     }
 
     private void hideSourceView() {
+        if (mEditing) {
+            return;
+        }
         View previewGrid = getSourcePreviewGrid();
         if (previewGrid != null) {
             previewGrid.setVisibility(View.INVISIBLE);
@@ -581,6 +584,9 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
     }
 
     private void restoreSourceView() {
+        if (mEditing) {
+            return;
+        }
         View previewGrid = getSourcePreviewGrid();
         if (previewGrid != null) {
             previewGrid.setVisibility(View.VISIBLE);
@@ -641,7 +647,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
 
     private void prepareIconTransitions() {
         mIconTransitions.clear();
-        if (mRecycler == null || mPanel == null) {
+        if (mEditing || mRecycler == null || mPanel == null) {
             return;
         }
         BaseDragLayer dragLayer = mActivityContext.getDragLayer();
@@ -816,7 +822,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             mActivityContext.getDragLayer().getDescendantRectRelativeToSelf(boundsView, mSourceRect);
         }
 
-        if (!mSourceRect.isEmpty()) {
+        if (!mEditing && !mSourceRect.isEmpty()) {
             float panelCenterX = mPanel.getLeft() + targetWidth * 0.5f;
             float panelCenterY = mPanel.getTop() + targetHeight * 0.5f;
             mStartTx = (mSourceRect.centerX() - panelCenterX) * 0.85f;
@@ -827,15 +833,15 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             mStartScale = Utilities.boundToRange(ratio, 0.62f, 0.90f);
         } else {
             mStartTx = 0f;
-            mStartTy = dp(20);
-            mStartScale = 0.88f;
+            mStartTy = dp(24);
+            mStartScale = 0.92f;
         }
 
         mPanel.setPivotX(targetWidth / 2f);
         mPanel.setPivotY(targetHeight / 2f);
 
         prepareIconTransitions();
-        setContentClippingEnabled(false);
+        setContentClippingEnabled(mEditing);
         hideSourceView();
 
         applyAnimationProgress(0f);
@@ -885,7 +891,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
         mPanel.setTranslationX(Utilities.mapRange(progress, mStartTx, 0f));
         mPanel.setTranslationY(Utilities.mapRange(progress, mStartTy, 0f));
 
-        mPanel.setAlpha(1f);
+        mPanel.setAlpha(mEditing ? clamped : 1f);
         mPanel.setPanelBackgroundAlpha(clamped);
 
         float headerAlpha = Utilities.boundToRange((clamped - 0.15f) / 0.85f, 0f, 1f);
@@ -1154,9 +1160,9 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
     private void animateClose(float fromProgress) {
         cancelAnimation();
         mRecycler.stopScroll();
-        setContentClippingEnabled(false);
+        setContentClippingEnabled(mEditing);
 
-        if (fromProgress >= 1f || mIconTransitions.isEmpty()) {
+        if (!mEditing && (fromProgress >= 1f || mIconTransitions.isEmpty())) {
             resetIconTransitions();
             mPanel.setTranslationX(0f);
             mPanel.setTranslationY(0f);
