@@ -104,7 +104,25 @@ public class CaddyCardView extends LinearLayout {
         mSurfaceWrapper.setClipChildren(false);
         mSurfaceWrapper.setClipToPadding(false);
 
-        mCardSurface = new FrameLayout(context);
+        mCardSurface = new FrameLayout(context) {
+            @Nullable private SpringAnimation mPressX;
+            @Nullable private SpringAnimation mPressY;
+
+            @Override
+            public void setPressed(boolean pressed) {
+                super.setPressed(pressed);
+                if (mEditMode || mMorphingBounds) return;
+                float target = pressed ? 0.965f : 1f;
+                if (mPressX == null) {
+                    mPressX = new SpringAnimation(this, DynamicAnimation.SCALE_X, 1f)
+                            .setSpring(new SpringForce(1f).setStiffness(600f).setDampingRatio(0.76f));
+                    mPressY = new SpringAnimation(this, DynamicAnimation.SCALE_Y, 1f)
+                            .setSpring(new SpringForce(1f).setStiffness(600f).setDampingRatio(0.76f));
+                }
+                mPressX.animateToFinalPosition(target);
+                mPressY.animateToFinalPosition(target);
+            }
+        };
         mCardSurface.setClipToOutline(true);
         mGlassDrawable = new CaddyGlassDrawable(mCardSurface, CaddyAppLibrary.CardShape.ROUNDED, false);
         mCardSurface.setBackground(mGlassDrawable);

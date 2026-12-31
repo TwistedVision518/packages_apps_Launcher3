@@ -456,16 +456,19 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         if (mCaddySearchPill == null) return;
         boolean searchHidden = "hidden".equals(getSearchBarPlacement());
         boolean showPill = mIsAppLibrary && !isSearching() && !mCaddySearchFocused && !searchHidden;
-        mCaddySearchPill.setVisibility(showPill ? View.VISIBLE : View.GONE);
         if (showPill) {
             mCaddySearchPill.applyThemeColors();
             updateCaddySearchPillMargin();
+            mCaddySearchPill.setVisibleAnimated(true);
             mCaddySearchPill.bringToFront();
             if (mSearchContainer != null) {
                 mSearchContainer.setVisibility(View.GONE);
             }
-        } else if (mSearchContainer != null) {
-            mSearchContainer.setVisibility(searchHidden ? View.GONE : View.VISIBLE);
+        } else {
+            mCaddySearchPill.setVisibleAnimated(false);
+            if (mSearchContainer != null) {
+                mSearchContainer.setVisibility(searchHidden ? View.GONE : View.VISIBLE);
+            }
         }
         updateCaddyProgressiveBlur();
     }

@@ -48,6 +48,10 @@ public class CaddySearchPillView extends LinearLayout {
     private final TextView mHintText;
     private final ImageView mMoreButton;
     @Nullable private Callbacks mCallbacks;
+    private final SpringAnimation mScaleXSpring;
+    private final SpringAnimation mScaleYSpring;
+    private final SpringAnimation mTransYSpring;
+    private boolean mTargetVisible;
 
     public CaddySearchPillView(Context context) {
         super(context);
@@ -96,7 +100,58 @@ public class CaddySearchPillView extends LinearLayout {
             }
         });
 
+        mScaleXSpring = new SpringAnimation(this, DynamicAnimation.SCALE_X, 1f)
+                .setSpring(new SpringForce(1f).setStiffness(520f).setDampingRatio(0.76f));
+        mScaleYSpring = new SpringAnimation(this, DynamicAnimation.SCALE_Y, 1f)
+                .setSpring(new SpringForce(1f).setStiffness(520f).setDampingRatio(0.76f));
+        mTransYSpring = new SpringAnimation(this, DynamicAnimation.TRANSLATION_Y, 0f)
+                .setSpring(new SpringForce(0f).setStiffness(460f).setDampingRatio(0.82f));
+
         applyThemeColors();
+    }
+
+    @Override
+    public void setPressed(boolean pressed) {
+        super.setPressed(pressed);
+        if (!mTargetVisible) return;
+        float target = pressed ? 0.955f : 1f;
+        mScaleXSpring.animateToFinalPosition(target);
+        mScaleYSpring.animateToFinalPosition(target);
+    }
+
+    void setVisibleAnimated(boolean visible) {
+        if (mTargetVisible == visible && (visible ? getVisibility() == VISIBLE : getVisibility() == GONE)) {
+            return;
+        }
+        mTargetVisible = visible;
+        animate().cancel();
+        if (visible) {
+            boolean wasHidden = getVisibility() != VISIBLE;
+            setVisibility(VISIBLE);
+            if (wasHidden) {
+                setAlpha(0f);
+                setScaleX(0.92f);
+                setScaleY(0.92f);
+                setTranslationY(dp(18));
+            }
+            mScaleXSpring.animateToFinalPosition(1f);
+            mScaleYSpring.animateToFinalPosition(1f);
+            mTransYSpring.animateToFinalPosition(0f);
+            animate().alpha(1f).setDuration(180).start();
+        } else {
+            if (getVisibility() != VISIBLE) {
+                setVisibility(GONE);
+                return;
+            }
+            mScaleXSpring.animateToFinalPosition(0.93f);
+            mScaleYSpring.animateToFinalPosition(0.93f);
+            mTransYSpring.animateToFinalPosition(dp(14));
+            animate().alpha(0f).setDuration(140).withEndAction(() -> {
+                if (!mTargetVisible) {
+                    setVisibility(GONE);
+                }
+            }).start();
+        }
     }
 
     void setCallbacks(@Nullable Callbacks callbacks) {
@@ -237,14 +292,25 @@ public class CaddySearchPillView extends LinearLayout {
                 SpringAnimation sx = new SpringAnimation(mCard, DynamicAnimation.SCALE_X, 1f);
                 SpringAnimation sy = new SpringAnimation(mCard, DynamicAnimation.SCALE_Y, 1f);
                 SpringAnimation ty = new SpringAnimation(mCard, DynamicAnimation.TRANSLATION_Y, 0f);
-                SpringForce f = new SpringForce(1f).setStiffness(420f).setDampingRatio(0.78f);
-                sx.setSpring(f);
-                sy.setSpring(new SpringForce(1f).setStiffness(420f).setDampingRatio(0.78f));
-                ty.setSpring(new SpringForce(0f).setStiffness(420f).setDampingRatio(0.78f));
+                sx.setSpring(new SpringForce(1f).setStiffness(480f).setDampingRatio(0.76f));
+                sy.setSpring(new SpringForce(1f).setStiffness(480f).setDampingRatio(0.76f));
+                ty.setSpring(new SpringForce(0f).setStiffness(480f).setDampingRatio(0.80f));
                 sx.start();
                 sy.start();
                 ty.start();
-                mCard.animate().alpha(1f).setDuration(150).start();
+                mCard.animate().alpha(1f).setDuration(140).start();
+
+                for (int i = 0; i < mCard.getChildCount(); i++) {
+                    View row = mCard.getChildAt(i);
+                    row.setAlpha(0f);
+                    row.setTranslationY(dp(8));
+                    row.animate()
+                            .alpha(1f)
+                            .translationY(0f)
+                            .setStartDelay(i * 25L)
+                            .setDuration(170)
+                            .start();
+                }
             });
         }
 
