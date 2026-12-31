@@ -84,10 +84,17 @@ public class CaddyBoardView extends ViewGroup implements CaddyCardView.Callbacks
     private long mLastResizeSnapMs;
 
     // Interactive drag-reorder state
+    private static final long DRAG_SWAP_COOLDOWN_MS = 220L;
+    private static final long DRAG_SAME_TARGET_COOLDOWN_MS = 400L;
+    private final int[] mScreenLoc = new int[2];
     @Nullable private CaddyCardView mDraggingCard;
-    private float mDragLastRawX;
-    private float mDragLastRawY;
+    private float mDragTouchOffsetX;
+    private float mDragTouchOffsetY;
+    private float mDragCurRawX;
+    private float mDragCurRawY;
     private boolean mDragOrderChanged;
+    private long mLastDragSwapMs;
+    @Nullable private String mLastSwappedTargetId;
 
     public CaddyBoardView(Context context) {
         super(context);
@@ -475,6 +482,11 @@ public class CaddyBoardView extends ViewGroup implements CaddyCardView.Callbacks
             card.layout(left, top, left + cardW, top + cardH);
         }
 
+        // Keep actively dragged card locked to finger synchronously (zero 1-frame teleport)
+        if (mDraggingCard != null) {
+            updateDraggedCardPosition();
+        }
+
         if (mAnimateNextLayout && !mPendingSnapshot.isEmpty()) {
             mAnimateNextLayout = false;
             runSpringReflowAnimations();
@@ -553,6 +565,11 @@ public class CaddyBoardView extends ViewGroup implements CaddyCardView.Callbacks
                     .setStiffness(REFLOW_STIFFNESS)
                     .setDampingRatio(REFLOW_DAMPING));
             return anim;
+        }
+
+        void cancelTranslations() {
+            if (mTx != null) mTx.cancel();
+            if (mTy != null) mTy.cancel();
         }
 
         void cancelAll() {
@@ -719,9 +736,19 @@ public class CaddyBoardView extends ViewGroup implements CaddyCardView.Callbacks
     @Override
     public void onDragStart(CaddyCardView card, float rawX, float rawY) {
         mDraggingCard = card;
-        mDragLastRawX = rawX;
-        mDragLastRawY = rawY;
+        CardSprings springs = mCardSprings.get(card);
+        if (springs != null) {
+            springs.cancelTranslations();
+        }
+        card.getLocationOnScreen(mScreenLoc);
+        mDragTouchOffsetX = rawX - mScreenLoc[0];
+        mDragTouchOffsetY = rawY - mScreenLoc[1];
+        mDragCurRawX = rawX;
+        mDragCurRawY = rawY;
         mDragOrderChanged = false;
+        mLastDragSwapMs = 0L;
+        mLastSwappedTargetId = null;
+
         card.bringToFront();
         card.setElevation(dp(12));
         card.getGlassDrawable().setHighlightProgress(1f);
@@ -731,56 +758,105 @@ public class CaddyBoardView extends ViewGroup implements CaddyCardView.Callbacks
         animateSpring(card, DynamicAnimation.SCALE_Y, DRAG_SCALE);
     }
 
+    private void updateDraggedCardPosition() {
+        if (mDraggingCard == null) {
+            return;
+        }
+        getLocationOnScreen(mScreenLoc);
+        float desiredLocalLeft = (mDragCurRawX - mDragTouchOffsetX) - mScreenLoc[0];
+        float desiredLocalTop = (mDragCurRawY - mDragTouchOffsetY) - mScreenLoc[1];
+        mDraggingCard.setTranslationX(desiredLocalLeft - mDraggingCard.getLeft());
+        mDraggingCard.setTranslationY(desiredLocalTop - mDraggingCard.getTop());
+    }
+
     @Override
     public void onDragMove(CaddyCardView card, float rawX, float rawY) {
         if (mDraggingCard != card) {
             return;
         }
-        float dx = rawX - mDragLastRawX;
-        float dy = rawY - mDragLastRawY;
-        mDragLastRawX = rawX;
-        mDragLastRawY = rawY;
+        mDragCurRawX = rawX;
+        mDragCurRawY = rawY;
+        updateDraggedCardPosition();
 
-        card.setTranslationX(card.getTranslationX() + dx);
-        card.setTranslationY(card.getTranslationY() + dy);
+        long now = SystemClock.uptimeMillis();
+        if (now - mLastDragSwapMs < DRAG_SWAP_COOLDOWN_MS) {
+            return;
+        }
 
-        // Check if dragged card's center crossed another card -> live reorder with spring reflow
         float centerX = card.getLeft() + card.getTranslationX() + card.getWidth() * 0.5f;
         float centerY = card.getTop() + card.getTranslationY() + card.getHeight() * 0.5f;
 
         int fromIndex = mCardViews.indexOf(card);
         if (fromIndex < 0) return;
 
+        // 1. Support dropping a 2x2 card directly into an empty right-half slot next to a solo 2x2
+        boolean draggingCompact = card.getCategory() != null && !card.getCategory().size.isWide();
+        if (draggingCompact) {
+            int emptyLeft = getPaddingLeft() + mCellWidth + mCardGap;
+            int emptyRight = emptyLeft + mCellWidth;
+            for (int i = 0; i < mCardViews.size(); i++) {
+                if (i == fromIndex) continue;
+                CaddyCardView solo = mCardViews.get(i);
+                if (solo.getCategory() == null || solo.getCategory().size.isWide()) continue;
+                if (solo.getLeft() != getPaddingLeft()) continue;
+                boolean rightSlotEmpty = (i + 1 >= mCardViews.size())
+                        || (mCardViews.get(i + 1) == card)
+                        || (mCardViews.get(i + 1).getTop() > solo.getTop() + dp(4));
+                if (!rightSlotEmpty) continue;
+
+                if (centerX >= emptyLeft && centerX <= emptyRight
+                        && centerY >= solo.getTop() && centerY <= solo.getBottom()) {
+                    int insertIndex = fromIndex > i ? i + 1 : i;
+                    if (insertIndex != fromIndex) {
+                        performReorderSwap(card, fromIndex, insertIndex, solo.getCategory().id, now);
+                    }
+                    return;
+                }
+            }
+        }
+
+        // 2. Swap when dragged center enters the inner core of another card
+        boolean stillOverLastTarget = false;
         for (int i = 0; i < mCardViews.size(); i++) {
             if (i == fromIndex) continue;
             CaddyCardView target = mCardViews.get(i);
-            if (centerX >= target.getLeft() && centerX <= target.getRight()
-                    && centerY >= target.getTop() && centerY <= target.getBottom()) {
-                captureSnapshot();
-                // Preserve dragged card's visual screen position across layout swap
-                float visualLeft = card.getLeft() + card.getTranslationX();
-                float visualTop = card.getTop() + card.getTranslationY();
+            float insetX = target.getWidth() * 0.14f;
+            float insetY = target.getHeight() * 0.14f;
+            boolean insideCore = centerX >= target.getLeft() + insetX
+                    && centerX <= target.getRight() - insetX
+                    && centerY >= target.getTop() + insetY
+                    && centerY <= target.getBottom() - insetY;
+            if (!insideCore) continue;
 
-                CaddyCardView movedView = mCardViews.remove(fromIndex);
-                mCardViews.add(i, movedView);
-                CaddyAppLibrary.Category movedCat = mCards.remove(fromIndex);
-                mCards.add(i, movedCat);
-                mDragOrderChanged = true;
-
-                card.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                mAnimateNextLayout = true;
-                requestLayout();
-
-                // Re-adjust dragged card translation after layout so it stays glued to finger
-                post(() -> {
-                    if (mDraggingCard == card) {
-                        card.setTranslationX(visualLeft - card.getLeft());
-                        card.setTranslationY(visualTop - card.getTop());
-                    }
-                });
-                break;
+            String targetId = target.getCategory() != null ? target.getCategory().id : null;
+            if (targetId != null && targetId.equals(mLastSwappedTargetId)) {
+                stillOverLastTarget = true;
+                if (now - mLastDragSwapMs < DRAG_SAME_TARGET_COOLDOWN_MS) {
+                    break;
+                }
             }
+            performReorderSwap(card, fromIndex, i, targetId, now);
+            return;
         }
+        if (!stillOverLastTarget) {
+            mLastSwappedTargetId = null;
+        }
+    }
+
+    private void performReorderSwap(CaddyCardView card, int fromIndex, int toIndex,
+            @Nullable String targetId, long now) {
+        captureSnapshot();
+        CaddyCardView movedView = mCardViews.remove(fromIndex);
+        mCardViews.add(toIndex, movedView);
+        CaddyAppLibrary.Category movedCat = mCards.remove(fromIndex);
+        mCards.add(toIndex, movedCat);
+        mDragOrderChanged = true;
+        mLastDragSwapMs = now;
+        mLastSwappedTargetId = targetId;
+
+        card.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        mAnimateNextLayout = true;
+        requestLayout();
     }
 
     @Override
@@ -789,6 +865,7 @@ public class CaddyBoardView extends ViewGroup implements CaddyCardView.Callbacks
             return;
         }
         mDraggingCard = null;
+        mLastSwappedTargetId = null;
         card.setElevation(0f);
         card.getGlassDrawable().setHighlightProgress(0f);
         animateSpring(card, DynamicAnimation.SCALE_X, 1f);
