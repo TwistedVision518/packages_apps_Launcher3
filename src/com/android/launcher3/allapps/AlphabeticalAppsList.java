@@ -355,7 +355,8 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
             for (AdapterItem item : mAdapterItems) {
                 item.rowIndex = 0;
                 if (item.viewType == BaseAllAppsAdapter.VIEW_TYPE_CADDY_FAVORITES
-                        || item.viewType == BaseAllAppsAdapter.VIEW_TYPE_CADDY_CATEGORIES) {
+                        || item.viewType == BaseAllAppsAdapter.VIEW_TYPE_CADDY_CATEGORIES
+                        || item.viewType == BaseAllAppsAdapter.VIEW_TYPE_CADDY_BOARD) {
                     item.rowIndex = ++rowIndex;
                     numAppsInSection = 0;
                     numAppsInRow = 0;
@@ -520,17 +521,13 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
 
         Context context = mActivityContext.asContext();
         refreshCaddySuggestions();
-        mAdapterItems.add(AdapterItem.asCaddyFavorites(appList,
-                CaddyAppLibrary.suggestions(context, appList, mCaddySuggestions.getScores())));
-        int position = startPosition + 1;
-        List<CaddyAppLibrary.Category> categories = CaddyAppLibrary.categories(context, appList);
-        for (int i = 0; i < categories.size(); i += 2) {
-            mAdapterItems.add(AdapterItem.asCaddyCategories(
-                    categories.subList(i, Math.min(i + 2, categories.size()))));
-            position++;
-        }
-
-        return position;
+        List<CaddyAppLibrary.Category> cards = CaddyAppLibrary.cards(
+                context, appList, mCaddySuggestions.getScores());
+        List<AppInfo> rankedFavorites = CaddyAppLibrary.suggestions(
+                context, appList, mCaddySuggestions.getScores(),
+                CaddyAppLibrary.FAVORITE_MAX_COUNT);
+        mAdapterItems.add(AdapterItem.asCaddyBoard(appList, cards, rankedFavorites));
+        return startPosition + 1;
     }
 
     public void refreshCaddySuggestions() {
@@ -558,6 +555,25 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
         Context context = mActivityContext.asContext();
         for (int i = 0; i < mAdapterItems.size(); i++) {
             AdapterItem item = mAdapterItems.get(i);
+            if (item.viewType == BaseAllAppsAdapter.VIEW_TYPE_CADDY_BOARD) {
+                View row = mAdapter == null ? null
+                        : mAdapter.getLayoutManager().findViewByPosition(i);
+                if (row instanceof CaddyBoardView board
+                        && (board.isInteracting() || board.isEditMode())) {
+                    return;
+                }
+                List<CaddyAppLibrary.Category> updated = CaddyAppLibrary.cards(
+                        context, item.caddyApps, mCaddySuggestions.getScores());
+                if (!cardsMatch(item.caddyCategories, updated)) {
+                    List<AppInfo> rankedFavorites = CaddyAppLibrary.suggestions(
+                            context, item.caddyApps, mCaddySuggestions.getScores(),
+                            CaddyAppLibrary.FAVORITE_MAX_COUNT);
+                    mAdapterItems.set(i, AdapterItem.asCaddyBoard(
+                            item.caddyApps, updated, rankedFavorites));
+                    if (mAdapter != null) mAdapter.notifyItemChanged(i);
+                }
+                continue;
+            }
             if (item.viewType != BaseAllAppsAdapter.VIEW_TYPE_CADDY_FAVORITES) continue;
             List<AppInfo> suggestions = CaddyAppLibrary.suggestions(context, item.caddyApps,
                     mCaddySuggestions.getScores());
@@ -569,6 +585,21 @@ public class AlphabeticalAppsList implements AllAppsStore.OnUpdateListener {
                 if (mAdapter != null) mAdapter.notifyItemChanged(i);
             }
         }
+    }
+
+    private static boolean cardsMatch(List<CaddyAppLibrary.Category> a,
+            List<CaddyAppLibrary.Category> b) {
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            CaddyAppLibrary.Category ca = a.get(i);
+            CaddyAppLibrary.Category cb = b.get(i);
+            if (!ca.id.equals(cb.id) || !ca.title.equals(cb.title)
+                    || ca.size != cb.size || ca.resolvedShape != cb.resolvedShape
+                    || !ca.apps.equals(cb.apps)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean isPrivateSpaceApp(AppInfo appInfo) {

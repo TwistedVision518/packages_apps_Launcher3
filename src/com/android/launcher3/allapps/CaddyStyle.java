@@ -27,7 +27,7 @@ final class CaddyStyle {
                 : Themes.getAttrColor(context, android.R.attr.textColorPrimary);
     }
 
-    static Drawable background(Context context, boolean sheet) {
+    static int surfaceColor(Context context, boolean sheet, boolean blurEnabled) {
         int base = Themes.getAttrColor(context, R.attr.allAppsScrimColor);
         if (LauncherPrefs.APP_DRAWER_CUSTOM_COLOR_ENABLED.get(context)) {
             base = Utilities.isDarkTheme(context)
@@ -36,27 +36,80 @@ final class CaddyStyle {
         }
         float opacity = Math.max(0, Math.min(100,
                 LauncherPrefs.APP_DRAWER_OPACITY.get(context))) / 100f;
-        int surface = ColorUtils.blendARGB(base, textColor(context), sheet ? .04f : .12f);
-        boolean blurEnabled = CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled()
-                && LauncherPrefs.BLUR_DEPTH.get(context) > 0;
+        int surface = ColorUtils.blendARGB(base, textColor(context), sheet ? .05f : .10f);
         int alpha;
         if (sheet) {
-            alpha = Math.round(255 * (blurEnabled ? .48f + .26f * opacity : .95f));
+            alpha = Math.round(255 * (blurEnabled ? .46f + .24f * opacity : .94f));
         } else {
-            alpha = Math.round(255 * (.10f + .38f * opacity));
+            // Subtle frosted card surface over the already-blurred All Apps background
+            alpha = Math.round(255 * (.18f + .18f * opacity));
         }
+        return ColorUtils.setAlphaComponent(surface, Math.max(0, Math.min(255, alpha)));
+    }
+
+    static float cornerRadiusPx(Context context, CaddyAppLibrary.CardShape shape,
+            float width, float height) {
+        float minDim = Math.min(width, height);
+        float maxR = minDim * 0.44f;
+        return switch (shape) {
+            case SQUIRCLE -> Math.min(dp(context, 32), maxR);
+            case SOFT -> Math.min(dp(context, 16), maxR);
+            case PILL -> Math.min(dp(context, 38), minDim * 0.30f);
+            case ROUNDED -> Math.min(dp(context, 26), maxR);
+        };
+    }
+
+    static Drawable background(Context context, boolean sheet) {
+        boolean blurEnabled = CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled()
+                && LauncherPrefs.BLUR_DEPTH.get(context) > 0;
+        int color = surfaceColor(context, sheet, blurEnabled);
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(ColorUtils.setAlphaComponent(surface, alpha));
-        shape.setCornerRadius(dp(context, sheet ? 32 : 22));
+        shape.setColor(color);
+        shape.setCornerRadius(dp(context, sheet ? 32 : 24));
         shape.setStroke(dp(context, 1), ColorUtils.setAlphaComponent(
-                textColor(context), sheet ? 36 : 20));
+                textColor(context), sheet ? 36 : 24));
         if (sheet) {
             return shape;
         }
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(android.graphics.Color.WHITE);
-        mask.setCornerRadius(dp(context, 22));
+        mask.setCornerRadius(dp(context, 24));
         return new RippleDrawable(ColorStateList.valueOf(
                 ColorUtils.setAlphaComponent(textColor(context), 24)), shape, mask);
+    }
+
+    static Drawable pillBackground(Context context, boolean accent) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(context, 999));
+        int fg = textColor(context);
+        if (accent) {
+            shape.setColor(fg);
+        } else {
+            shape.setColor(ColorUtils.setAlphaComponent(fg, 34));
+            shape.setStroke(dp(context, 1), ColorUtils.setAlphaComponent(fg, 44));
+        }
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(android.graphics.Color.WHITE);
+        mask.setCornerRadius(dp(context, 999));
+        return new RippleDrawable(ColorStateList.valueOf(
+                ColorUtils.setAlphaComponent(fg, 40)), shape, mask);
+    }
+
+    static Drawable chipBackground(Context context, boolean selected) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(context, 18));
+        int fg = textColor(context);
+        if (selected) {
+            shape.setColor(ColorUtils.setAlphaComponent(fg, 48));
+            shape.setStroke(dp(context, 1.5f), ColorUtils.setAlphaComponent(fg, 160));
+        } else {
+            shape.setColor(ColorUtils.setAlphaComponent(fg, 18));
+            shape.setStroke(dp(context, 1), ColorUtils.setAlphaComponent(fg, 28));
+        }
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(android.graphics.Color.WHITE);
+        mask.setCornerRadius(dp(context, 18));
+        return new RippleDrawable(ColorStateList.valueOf(
+                ColorUtils.setAlphaComponent(fg, 32)), shape, mask);
     }
 }

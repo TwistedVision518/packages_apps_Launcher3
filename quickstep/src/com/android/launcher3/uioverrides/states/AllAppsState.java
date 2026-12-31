@@ -73,6 +73,10 @@ public class AllAppsState extends LauncherState {
 
     @Override
     public void onBackInvoked(Launcher launcher) {
+        if (launcher.getAppsView().exitCaddyEditMode()) {
+            InteractionJankMonitorWrapper.cancel(Cuj.CUJ_LAUNCHER_CLOSE_ALL_APPS_BACK);
+            return;
+        }
         // In predictive back swipe, onBackInvoked() will be called after onBackStarted().
         // In 3 button mode, onBackStarted() is not called but onBackInvoked() will be called.
         // Thus In onBackInvoked(), we should only begin instrumenting if we didn't call

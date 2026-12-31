@@ -387,6 +387,22 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         }
     }
 
+    /** Exits Caddy edit mode if active on any visible All Apps recycler view. */
+    public boolean exitCaddyEditMode() {
+        boolean exited = false;
+        for (int type = AdapterHolder.MAIN; type <= AdapterHolder.WORK; type++) {
+            AdapterHolder holder = mAH.get(type);
+            if (holder == null || holder.mRecyclerView == null) continue;
+            for (int i = 0; i < holder.mRecyclerView.getChildCount(); i++) {
+                View child = holder.mRecyclerView.getChildAt(i);
+                if (child instanceof CaddyBoardView board && board.exitEditModeIfActive()) {
+                    exited = true;
+                }
+            }
+        }
+        return exited;
+    }
+
     public SearchUiManager getSearchUiManager() {
         return mSearchUiManager;
     }
@@ -550,6 +566,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
      * @param clearScrim Whether to clear the all apps scrim.
      */
     public void reset(boolean animate, boolean exitSearch, boolean clearScrim) {
+        exitCaddyEditMode();
         if (mOneUiPagedView != null) {
             mOneUiPagedView.setCurrentPage(0);
         }
