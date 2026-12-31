@@ -481,12 +481,16 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             return;
         }
         float density = getResources().getDisplayMetrics().density;
+        int topInset = mInsets.top;
         int bottomInset = Math.max(mInsets.bottom, mNavBarScrimHeight);
-        if (bottomInset == 0 && getRootWindowInsets() != null) {
-            bottomInset = getRootWindowInsets().getInsets(WindowInsets.Type.systemBars()).bottom;
+        if (getRootWindowInsets() != null) {
+            android.graphics.Insets sysBars =
+                    getRootWindowInsets().getInsets(WindowInsets.Type.systemBars());
+            if (topInset == 0) topInset = sysBars.top;
+            if (bottomInset == 0) bottomInset = sysBars.bottom;
         }
-        float topZone = 28f * density;
-        float bottomZone = bottomInset + 96f * density;
+        float topZone = Math.max(0, topInset - container.getTop()) + 64f * density;
+        float bottomZone = bottomInset + 112f * density;
         mCaddyProgressiveBlur.update(container, true, topZone, bottomZone);
     }
 

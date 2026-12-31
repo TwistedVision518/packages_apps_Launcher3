@@ -11,13 +11,13 @@ import androidx.annotation.Nullable;
 import com.android.launcher3.LauncherPrefs;
 
 /**
- * Hardware-accelerated progressive edge blur (AGSL {@link RuntimeShader}) applied to the Caddy
- * App Library container so folders smoothly blur as they scroll under the top status bar and
- * behind the floating bottom search pill — matching idea.mp4 with zero extra GPU taps across
- * the clear center region.
+ * Hardware-accelerated 2-pass separable Gaussian progressive edge blur (AGSL {@link RuntimeShader})
+ * applied to the Caddy App Library container. Chaining a 13-tap horizontal Gaussian into a 13-tap
+ * vertical Gaussian yields 169 effective 2D Gaussian samples with zero ringing/ghosting artifacts
+ * and zero extra GPU taps across the clear middle of the screen.
  */
 final class CaddyProgressiveBlur {
-    private static final String PROGRESSIVE_BLUR_AGSL =
+    private static final String HORIZONTAL_BLUR_AGSL =
             "uniform shader content;\n"
             + "uniform float2 resolution;\n"
             + "uniform float topZone;\n"
@@ -25,33 +25,75 @@ final class CaddyProgressiveBlur {
             + "uniform float maxBlur;\n"
             + "half4 main(float2 coord) {\n"
             + "    float topT = topZone > 0.5 ? smoothstep(topZone, 0.0, coord.y) : 0.0;\n"
-            + "    float botStart = resolution.y - bottomZone;\n"
-            + "    float botT = bottomZone > 0.5 ? smoothstep(botStart, resolution.y, coord.y) : 0.0;\n"
+            + "    float botT = bottomZone > 0.5 ? smoothstep(resolution.y - bottomZone, resolution.y, coord.y) : 0.0;\n"
             + "    float t = max(topT, botT);\n"
             + "    if (t <= 0.002) {\n"
             + "        return content.eval(coord);\n"
             + "    }\n"
             + "    float r = t * t * maxBlur;\n"
-            + "    float2 maxC = max(resolution - float2(1.0), float2(0.0));\n"
-            + "    half4 sum = content.eval(coord) * 1.4;\n"
-            + "    float total = 1.4;\n"
-            + "    // 12-tap Vogel spiral disc for smooth, band-free progressive blur\n"
-            + "    for (int i = 0; i < 12; i++) {\n"
-            + "        float fi = float(i);\n"
-            + "        float frac = sqrt((fi + 0.5) / 12.0);\n"
-            + "        float angle = fi * 2.3999632;\n"
-            + "        float2 offset = float2(cos(angle), sin(angle)) * (r * frac);\n"
-            + "        float2 p = clamp(coord + offset, float2(0.0), maxC);\n"
-            + "        float w = 1.0 - 0.35 * frac;\n"
-            + "        sum += content.eval(p) * w;\n"
-            + "        total += w;\n"
-            + "    }\n"
-            + "    half4 blurred = sum / total;\n"
-            + "    float edgeFade = 1.0 - 0.16 * t * t;\n"
-            + "    return half4(blurred.rgb * edgeFade, blurred.a * edgeFade);\n"
+            + "    float maxX = max(resolution.x - 1.0, 0.0);\n"
+            + "    half4 sum = content.eval(coord) * 0.19648255;\n"
+            + "    float step1 = r * 0.22;\n"
+            + "    float step2 = r * 0.48;\n"
+            + "    float step3 = r * 0.74;\n"
+            + "    float step4 = r * 1.00;\n"
+            + "    float step5 = r * 1.28;\n"
+            + "    float step6 = r * 1.56;\n"
+            + "    sum += (content.eval(float2(clamp(coord.x - step1, 0.0, maxX), coord.y))\n"
+            + "          + content.eval(float2(clamp(coord.x + step1, 0.0, maxX), coord.y))) * 0.175713;\n"
+            + "    sum += (content.eval(float2(clamp(coord.x - step2, 0.0, maxX), coord.y))\n"
+            + "          + content.eval(float2(clamp(coord.x + step2, 0.0, maxX), coord.y))) * 0.120985;\n"
+            + "    sum += (content.eval(float2(clamp(coord.x - step3, 0.0, maxX), coord.y))\n"
+            + "          + content.eval(float2(clamp(coord.x + step3, 0.0, maxX), coord.y))) * 0.064759;\n"
+            + "    sum += (content.eval(float2(clamp(coord.x - step4, 0.0, maxX), coord.y))\n"
+            + "          + content.eval(float2(clamp(coord.x + step4, 0.0, maxX), coord.y))) * 0.026995;\n"
+            + "    sum += (content.eval(float2(clamp(coord.x - step5, 0.0, maxX), coord.y))\n"
+            + "          + content.eval(float2(clamp(coord.x + step5, 0.0, maxX), coord.y))) * 0.008764;\n"
+            + "    sum += (content.eval(float2(clamp(coord.x - step6, 0.0, maxX), coord.y))\n"
+            + "          + content.eval(float2(clamp(coord.x + step6, 0.0, maxX), coord.y))) * 0.004543;\n"
+            + "    return sum;\n"
             + "}\n";
 
-    @Nullable private RuntimeShader mShader;
+    private static final String VERTICAL_BLUR_AGSL =
+            "uniform shader content;\n"
+            + "uniform float2 resolution;\n"
+            + "uniform float topZone;\n"
+            + "uniform float bottomZone;\n"
+            + "uniform float maxBlur;\n"
+            + "half4 main(float2 coord) {\n"
+            + "    float topT = topZone > 0.5 ? smoothstep(topZone, 0.0, coord.y) : 0.0;\n"
+            + "    float botT = bottomZone > 0.5 ? smoothstep(resolution.y - bottomZone, resolution.y, coord.y) : 0.0;\n"
+            + "    float t = max(topT, botT);\n"
+            + "    if (t <= 0.002) {\n"
+            + "        return content.eval(coord);\n"
+            + "    }\n"
+            + "    float r = t * t * maxBlur;\n"
+            + "    float maxY = max(resolution.y - 1.0, 0.0);\n"
+            + "    half4 sum = content.eval(coord) * 0.19648255;\n"
+            + "    float step1 = r * 0.22;\n"
+            + "    float step2 = r * 0.48;\n"
+            + "    float step3 = r * 0.74;\n"
+            + "    float step4 = r * 1.00;\n"
+            + "    float step5 = r * 1.28;\n"
+            + "    float step6 = r * 1.56;\n"
+            + "    sum += (content.eval(float2(coord.x, clamp(coord.y - step1, 0.0, maxY)))\n"
+            + "          + content.eval(float2(coord.x, clamp(coord.y + step1, 0.0, maxY)))) * 0.175713;\n"
+            + "    sum += (content.eval(float2(coord.x, clamp(coord.y - step2, 0.0, maxY)))\n"
+            + "          + content.eval(float2(coord.x, clamp(coord.y + step2, 0.0, maxY)))) * 0.120985;\n"
+            + "    sum += (content.eval(float2(coord.x, clamp(coord.y - step3, 0.0, maxY)))\n"
+            + "          + content.eval(float2(coord.x, clamp(coord.y + step3, 0.0, maxY)))) * 0.064759;\n"
+            + "    sum += (content.eval(float2(coord.x, clamp(coord.y - step4, 0.0, maxY)))\n"
+            + "          + content.eval(float2(coord.x, clamp(coord.y + step4, 0.0, maxY)))) * 0.026995;\n"
+            + "    sum += (content.eval(float2(coord.x, clamp(coord.y - step5, 0.0, maxY)))\n"
+            + "          + content.eval(float2(coord.x, clamp(coord.y + step5, 0.0, maxY)))) * 0.008764;\n"
+            + "    sum += (content.eval(float2(coord.x, clamp(coord.y - step6, 0.0, maxY)))\n"
+            + "          + content.eval(float2(coord.x, clamp(coord.y + step6, 0.0, maxY)))) * 0.004543;\n"
+            + "    float edgeFade = 1.0 - 0.18 * t * t;\n"
+            + "    return half4(sum.rgb * edgeFade, sum.a * edgeFade);\n"
+            + "}\n";
+
+    @Nullable private RuntimeShader mHorizShader;
+    @Nullable private RuntimeShader mVertShader;
     @Nullable private View mTargetView;
     private float mLastWidth = -1f;
     private float mLastHeight = -1f;
@@ -105,9 +147,9 @@ final class CaddyProgressiveBlur {
             mLastBottomZone = bottomZonePx;
             return;
         }
-        float maxBlur = Math.min(CaddyStyle.dp(target.getContext(), 18),
-                Math.max(CaddyStyle.dp(target.getContext(), 10),
-                        LauncherPrefs.BLUR_DEPTH.get(target.getContext()) * 0.75f));
+        float maxBlur = Math.min(CaddyStyle.dp(target.getContext(), 22),
+                Math.max(CaddyStyle.dp(target.getContext(), 12),
+                        LauncherPrefs.BLUR_DEPTH.get(target.getContext()) * 0.85f));
 
         if (mLastWidth == w && mLastHeight == h
                 && Math.abs(mLastTopZone - topZonePx) < 1f
@@ -116,20 +158,32 @@ final class CaddyProgressiveBlur {
             return;
         }
 
-        if (mShader == null) {
-            mShader = new RuntimeShader(PROGRESSIVE_BLUR_AGSL);
+        if (mHorizShader == null) {
+            mHorizShader = new RuntimeShader(HORIZONTAL_BLUR_AGSL);
         }
-        mShader.setFloatUniform("resolution", (float) w, (float) h);
-        mShader.setFloatUniform("topZone", Math.max(0f, topZonePx));
-        mShader.setFloatUniform("bottomZone", Math.max(0f, bottomZonePx));
-        mShader.setFloatUniform("maxBlur", maxBlur);
-        target.setRenderEffect(RenderEffect.createRuntimeShaderEffect(mShader, "content"));
+        if (mVertShader == null) {
+            mVertShader = new RuntimeShader(VERTICAL_BLUR_AGSL);
+        }
+        applyUniforms(mHorizShader, w, h, topZonePx, bottomZonePx, maxBlur);
+        applyUniforms(mVertShader, w, h, topZonePx, bottomZonePx, maxBlur);
+
+        RenderEffect horiz = RenderEffect.createRuntimeShaderEffect(mHorizShader, "content");
+        RenderEffect vert = RenderEffect.createRuntimeShaderEffect(mVertShader, "content");
+        target.setRenderEffect(RenderEffect.createChainEffect(vert, horiz));
 
         mLastWidth = w;
         mLastHeight = h;
         mLastTopZone = topZonePx;
         mLastBottomZone = bottomZonePx;
         mLastMaxBlur = maxBlur;
+    }
+
+    private static void applyUniforms(RuntimeShader shader, int w, int h,
+            float topZonePx, float bottomZonePx, float maxBlur) {
+        shader.setFloatUniform("resolution", (float) w, (float) h);
+        shader.setFloatUniform("topZone", Math.max(0f, topZonePx));
+        shader.setFloatUniform("bottomZone", Math.max(0f, bottomZonePx));
+        shader.setFloatUniform("maxBlur", maxBlur);
     }
 
     private static boolean isBlurAllowed(Context context) {
