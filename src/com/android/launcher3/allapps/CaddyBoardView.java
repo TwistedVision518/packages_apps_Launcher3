@@ -420,8 +420,8 @@ public class CaddyBoardView extends ViewGroup implements CaddyCardView.Callbacks
             y += currentRowHeight + mRowGap;
         }
 
-        // Extra breathing room at bottom for search pill / navigation bar
-        int totalHeight = Math.max(y + padB + dp(20), dp(120));
+        // Extra breathing room at bottom so last row clears the floating Caddy search pill
+        int totalHeight = Math.max(y + padB + dp(88), dp(120));
         setMeasuredDimension(totalWidth, totalHeight);
     }
 

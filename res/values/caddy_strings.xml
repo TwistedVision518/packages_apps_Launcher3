@@ -24,6 +24,8 @@
     <string name="caddy_save">Save</string>
     <string name="caddy_open_category">Open %1$s, %2$d apps</string>
     <string name="caddy_edit_library">Edit App Library</string>
+    <string name="caddy_hide_apps">Hide apps</string>
+    <string name="caddy_more_options">More options</string>
     <string name="caddy_done">Done</string>
     <string name="caddy_add_category">Add category</string>
     <string name="caddy_edit_category">Edit category</string>

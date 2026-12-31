@@ -96,6 +96,9 @@ final class CaddyGlassDrawable extends Drawable {
 
     private float resolveCornerRadius(float width, float height) {
         if (mSheet) {
+            if (mShape == CaddyAppLibrary.CardShape.PILL) {
+                return Math.min(width, height) * 0.5f;
+            }
             return Math.min(CaddyStyle.dp(mOwner.getContext(), 32),
                     Math.min(width, height) * 0.45f);
         }
