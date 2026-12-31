@@ -361,6 +361,7 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField val DRAWER_LIST = backedUpItem("pref_drawer_list", true)
         @JvmField val CADDY_FAVORITES = backedUpItem("pref_caddy_favorites", "{}")
         @JvmField val CADDY_LAYOUT = backedUpItem("pref_caddy_layout", "{}")
+        @JvmField val CADDY_PROGRESSIVE_BLUR = backedUpItem("pref_caddy_progressive_blur", true)
         @JvmField val SEARCH_SHORTCUTS = backedUpItem("pref_search_shortcuts", true)
         @JvmField val SEARCH_CONVERSATIONS = backedUpItem("pref_search_conversations", true)
         @JvmField val SEARCH_CONTACTS = backedUpItem("pref_search_contacts", false)

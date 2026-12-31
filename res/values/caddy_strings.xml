@@ -49,6 +49,8 @@
     <string name="caddy_selected_apps_count">%1$d selected</string>
     <string name="caddy_empty_library_hint">No categories visible</string>
     <string name="caddy_restore_defaults">Restore defaults</string>
+    <string name="caddy_progressive_blur_title">Progressive edge blur</string>
+    <string name="caddy_progressive_blur_summary">Softly blur app library cards at the top and bottom edges</string>
     <plurals name="caddy_app_count">
         <item quantity="one">%1$d app</item>
         <item quantity="other">%1$d apps</item>

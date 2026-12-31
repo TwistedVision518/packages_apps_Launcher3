@@ -175,6 +175,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     private String mAppDrawerStyle = AppDrawerStyle.NORMAL;
     private boolean mIsAppLibrary;
     @Nullable private CaddySearchPillView mCaddySearchPill;
+    private final CaddyProgressiveBlur mCaddyProgressiveBlur = new CaddyProgressiveBlur();
     private boolean mCaddySearchFocused;
     private boolean mCaddyFocusListenerAttached;
     private boolean mShowFastScroller;
@@ -466,6 +467,24 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         } else if (mSearchContainer != null) {
             mSearchContainer.setVisibility(searchHidden ? View.GONE : View.VISIBLE);
         }
+        updateCaddyProgressiveBlur();
+    }
+
+    private void updateCaddyProgressiveBlur() {
+        boolean enable = mIsAppLibrary && !isSearching();
+        View container = getAppsRecyclerViewContainer();
+        if (!enable || container == null) {
+            mCaddyProgressiveBlur.clear();
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        int bottomInset = Math.max(mInsets.bottom, mNavBarScrimHeight);
+        if (bottomInset == 0 && getRootWindowInsets() != null) {
+            bottomInset = getRootWindowInsets().getInsets(WindowInsets.Type.systemBars()).bottom;
+        }
+        float topZone = 28f * density;
+        float bottomZone = bottomInset + 96f * density;
+        mCaddyProgressiveBlur.update(container, true, topZone, bottomZone);
     }
 
     private void updateCaddySearchPillMargin() {
@@ -1700,6 +1719,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         mNavBarScrimHeight = computeNavBarScrimHeight(insets);
         applyAdapterSideAndBottomPaddings(mActivityContext.getDeviceProfile());
         updateCaddySearchPillMargin();
+        updateCaddyProgressiveBlur();
         
         if (mSearchContainer != null && mSearchContainer.getLayoutParams() instanceof MarginLayoutParams) {
             MarginLayoutParams searchLp = (MarginLayoutParams) mSearchContainer.getLayoutParams();
