@@ -39,7 +39,7 @@ final class CaddyStyle {
         int surface = ColorUtils.blendARGB(base, textColor(context), sheet ? .05f : .10f);
         int alpha;
         if (sheet) {
-            alpha = Math.round(255 * (blurEnabled ? .46f + .24f * opacity : .94f));
+            alpha = Math.round(255 * (.78f + .14f * opacity));
         } else {
             // Subtle frosted card surface over the already-blurred All Apps background
             alpha = Math.round(255 * (.18f + .18f * opacity));

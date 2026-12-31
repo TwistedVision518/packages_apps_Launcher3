@@ -40,6 +40,9 @@ import android.widget.Toast;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.view.OneShotPreDrawListener;
+import androidx.dynamicanimation.animation.FloatValueHolder;
+import androidx.dynamicanimation.animation.SpringAnimation;
+import androidx.dynamicanimation.animation.SpringForce;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -106,9 +109,17 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
     private final AppAdapter mAdapter = new AppAdapter();
     private final AllAppsStore.OnUpdateListener mAppsListener = () -> close(false);
 
-    private ValueAnimator mCurrentAnimator;
+    private static final float SPRING_SCALE = 1000f;
+    private static final float OPEN_SPRING_STIFFNESS = 460f;
+    private static final float OPEN_SPRING_DAMPING = 0.86f;
+    private static final float CLOSE_SPRING_STIFFNESS = 560f;
+    private static final float CLOSE_SPRING_DAMPING = 0.94f;
+
+    @Nullable private SpringAnimation mSpringAnimator;
     private OneShotPreDrawListener mOpenListener;
-    private float mStartScale = 0.92f;
+    private float mStartScale = 0.88f;
+    private float mStartTx = 0f;
+    private float mStartTy = 0f;
     private float mScrimProgress = 0f;
     private int mLastBlurRadius = 0;
     private boolean mIsClosing = false;
@@ -733,15 +744,17 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
                     targetIconSize = Math.min(targetDragRect.width(), targetDragRect.height());
                 }
 
-                it.targetDx = (targetCenterX - panelCenterX) / mStartScale - (itemIconCenterX - panelCenterX);
-                it.targetDy = (targetCenterY - panelCenterY) / mStartScale - (itemIconCenterY - panelCenterY);
+                it.targetDx = (targetCenterX - (panelCenterX + mStartTx)) / mStartScale
+                        - (itemIconCenterX - panelCenterX);
+                it.targetDy = (targetCenterY - (panelCenterY + mStartTy)) / mStartScale
+                        - (itemIconCenterY - panelCenterY);
 
                 float desiredScale = targetIconSize / itemIconSize;
                 it.targetScale = Math.max(0.35f, Math.min(2.0f, desiredScale / mStartScale));
                 it.targetAlpha = 1f;
             } else {
-                float targetCenterX = panelCenterX;
-                float targetCenterY = panelCenterY;
+                float targetCenterX = panelCenterX + mStartTx;
+                float targetCenterY = panelCenterY + mStartTy;
                 View gridView = getSourcePreviewGrid();
                 if (gridView instanceof GridLayout grid && grid.getChildCount() > 0) {
                     View lastCell = grid.getChildAt(grid.getChildCount() - 1);
@@ -757,9 +770,11 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
                     targetCenterX = mSourceRect.centerX();
                     targetCenterY = mSourceRect.centerY();
                 }
-                it.targetDx = (targetCenterX - panelCenterX) / mStartScale - (itemIconCenterX - panelCenterX);
-                it.targetDy = (targetCenterY - panelCenterY) / mStartScale - (itemIconCenterY - panelCenterY);
-                it.targetScale = 0.4f / mStartScale;
+                it.targetDx = (targetCenterX - (panelCenterX + mStartTx)) / mStartScale
+                        - (itemIconCenterX - panelCenterX);
+                it.targetDy = (targetCenterY - (panelCenterY + mStartTy)) / mStartScale
+                        - (itemIconCenterY - panelCenterY);
+                it.targetScale = 0.45f / mStartScale;
                 it.targetAlpha = 0f;
             }
 
@@ -799,7 +814,26 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             return;
         }
 
-        mStartScale = 0.92f;
+        View boundsView = mSourceView instanceof CaddyCardView card
+                ? card.getCardSurface() : mSourceView;
+        if (boundsView != null && boundsView.isAttachedToWindow()) {
+            mActivityContext.getDragLayer().getDescendantRectRelativeToSelf(boundsView, mSourceRect);
+        }
+
+        if (!mSourceRect.isEmpty()) {
+            float panelCenterX = mPanel.getLeft() + targetWidth * 0.5f;
+            float panelCenterY = mPanel.getTop() + targetHeight * 0.5f;
+            mStartTx = (mSourceRect.centerX() - panelCenterX) * 0.85f;
+            mStartTy = (mSourceRect.centerY() - panelCenterY) * 0.85f;
+            float ratio = Math.min(
+                    (float) mSourceRect.width() / targetWidth,
+                    (float) mSourceRect.height() / targetHeight);
+            mStartScale = Utilities.boundToRange(ratio, 0.62f, 0.90f);
+        } else {
+            mStartTx = 0f;
+            mStartTy = dp(20);
+            mStartScale = 0.88f;
+        }
 
         mPanel.setPivotX(targetWidth / 2f);
         mPanel.setPivotY(targetHeight / 2f);
@@ -811,25 +845,23 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
         applyAnimationProgress(0f);
 
         cancelAnimation();
-        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
-        animator.setDuration(300);
-        animator.setInterpolator(OPEN_INTERPOLATOR);
-        animator.addUpdateListener(animation -> {
-            float progress = (float) animation.getAnimatedValue();
-            applyAnimationProgress(progress);
-        });
-        animator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (mCurrentAnimator != animation) {
-                    return;
-                }
-                mCurrentAnimator = null;
+        SpringAnimation spring = new SpringAnimation(new FloatValueHolder(0f))
+                .setSpring(new SpringForce(SPRING_SCALE)
+                        .setStiffness(OPEN_SPRING_STIFFNESS)
+                        .setDampingRatio(OPEN_SPRING_DAMPING));
+        spring.addUpdateListener((anim, value, velocity) ->
+                applyAnimationProgress(Utilities.boundToRange(value / SPRING_SCALE, 0f, 1.05f)));
+        spring.addEndListener((anim, canceled, value, velocity) -> {
+            if (mSpringAnimator != anim) {
+                return;
+            }
+            mSpringAnimator = null;
+            if (!canceled) {
                 finishOpen();
             }
         });
-        mCurrentAnimator = animator;
-        animator.start();
+        mSpringAnimator = spring;
+        spring.start();
     }
 
     private void finishOpen() {
@@ -850,17 +882,17 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
     }
 
     private void applyAnimationProgress(float progress) {
+        float clamped = Utilities.boundToRange(progress, 0f, 1f);
         float scale = Utilities.mapRange(progress, mStartScale, 1f);
         mPanel.setScaleX(scale);
         mPanel.setScaleY(scale);
-        mPanel.setTranslationX(0f);
-        mPanel.setTranslationY(0f);
+        mPanel.setTranslationX(Utilities.mapRange(progress, mStartTx, 0f));
+        mPanel.setTranslationY(Utilities.mapRange(progress, mStartTy, 0f));
 
         mPanel.setAlpha(1f);
-        float bgAlpha = Utilities.boundToRange(progress, 0f, 1f);
-        mPanel.setPanelBackgroundAlpha(bgAlpha);
+        mPanel.setPanelBackgroundAlpha(clamped);
 
-        float headerAlpha = Utilities.boundToRange((progress - 0.20f) / 0.80f, 0f, 1f);
+        float headerAlpha = Utilities.boundToRange((clamped - 0.15f) / 0.85f, 0f, 1f);
         if (mHeading != null) {
             mHeading.setAlpha(headerAlpha);
         }
@@ -868,14 +900,14 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             mSearch.setAlpha(headerAlpha);
         }
 
-        float textAlpha = Utilities.boundToRange((progress - 0.35f) / 0.65f, 0f, 1f);
+        float textAlpha = Utilities.boundToRange((clamped - 0.30f) / 0.70f, 0f, 1f);
 
         for (IconTransition it : mIconTransitions) {
             if (it.view == null)
                 continue;
 
             float iconProgress = Utilities.boundToRange(
-                    (progress - it.stagger) / (1f - it.stagger), 0f, 1f);
+                    (clamped - it.stagger) / (1f - it.stagger), 0f, 1f);
 
             float tx = Utilities.mapRange(iconProgress, it.targetDx, 0f);
             float ty = Utilities.mapRange(iconProgress, it.targetDy, 0f);
@@ -887,7 +919,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             it.view.setScaleY(s);
 
             if (it.targetAlpha < 1f) {
-                float extraAlpha = Utilities.boundToRange((iconProgress - 0.35f) / 0.65f, 0f, 1f);
+                float extraAlpha = Utilities.boundToRange((iconProgress - 0.30f) / 0.70f, 0f, 1f);
                 it.view.setAlpha(extraAlpha);
             } else {
                 it.view.setAlpha(1f);
@@ -901,9 +933,9 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             }
         }
 
-        mScrimProgress = progress;
+        mScrimProgress = clamped;
         invalidate();
-        updateAppsViewBlur(progress);
+        updateAppsViewBlur(clamped);
     }
 
     private void updateAppsViewBlur(float progress) {
@@ -917,19 +949,23 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             appsView.setRenderEffect(null);
             return;
         }
-        float targetBlurRadius = Math.min(dp(24), LauncherPrefs.BLUR_DEPTH.get(getContext()));
-        int rounded = Math.round(progress * targetBlurRadius);
-        if (rounded <= 0 || progress <= 0f) {
+        // Quantize blur radius to coarse steps so RenderEffect isn't recompiled every frame
+        float targetBlurRadius = Math.min(dp(14), LauncherPrefs.BLUR_DEPTH.get(getContext()));
+        int step = Math.max(1, dp(4));
+        int quantized = progress <= 0.05f ? 0
+                : Math.min(Math.round(targetBlurRadius),
+                        Math.max(step, Math.round((progress * targetBlurRadius) / step) * step));
+        if (quantized <= 0) {
             if (mLastBlurRadius != 0) {
                 mLastBlurRadius = 0;
                 appsView.setRenderEffect(null);
             }
             return;
         }
-        if (rounded != mLastBlurRadius) {
-            mLastBlurRadius = rounded;
+        if (quantized != mLastBlurRadius) {
+            mLastBlurRadius = quantized;
             appsView.setRenderEffect(RenderEffect.createBlurEffect(
-                    rounded, rounded, Shader.TileMode.CLAMP));
+                    quantized, quantized, Shader.TileMode.CLAMP));
         }
     }
 
@@ -1134,31 +1170,26 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             hideSourceView();
         }
 
-        ValueAnimator animator = ValueAnimator.ofFloat(fromProgress, 0f);
-        long duration = Math.max(100, (long) (250 * fromProgress));
-        animator.setDuration(duration);
-        animator.setInterpolator(CLOSE_INTERPOLATOR);
-        animator.addUpdateListener(animation -> {
-            float progress = (float) animation.getAnimatedValue();
-            applyAnimationProgress(progress);
-        });
-        animator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (mCurrentAnimator != animation) {
-                    return;
-                }
-                mCurrentAnimator = null;
-                if (mPanel != null) {
-                    mPanel.setAlpha(0f);
-                    mPanel.setPanelBackgroundAlpha(0f);
-                }
-                cleanupBlur();
-                remove();
+        SpringAnimation spring = new SpringAnimation(new FloatValueHolder(fromProgress * SPRING_SCALE))
+                .setSpring(new SpringForce(0f)
+                        .setStiffness(CLOSE_SPRING_STIFFNESS)
+                        .setDampingRatio(CLOSE_SPRING_DAMPING));
+        spring.addUpdateListener((anim, value, velocity) ->
+                applyAnimationProgress(Utilities.boundToRange(value / SPRING_SCALE, 0f, 1f)));
+        spring.addEndListener((anim, canceled, value, velocity) -> {
+            if (mSpringAnimator != anim) {
+                return;
             }
+            mSpringAnimator = null;
+            if (mPanel != null) {
+                mPanel.setAlpha(0f);
+                mPanel.setPanelBackgroundAlpha(0f);
+            }
+            cleanupBlur();
+            remove();
         });
-        mCurrentAnimator = animator;
-        animator.start();
+        mSpringAnimator = spring;
+        spring.start();
     }
 
     private void cancelAnimation() {
@@ -1166,9 +1197,9 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
             mOpenListener.removeListener();
             mOpenListener = null;
         }
-        if (mCurrentAnimator != null) {
-            ValueAnimator animator = mCurrentAnimator;
-            mCurrentAnimator = null;
+        if (mSpringAnimator != null) {
+            SpringAnimation animator = mSpringAnimator;
+            mSpringAnimator = null;
             animator.cancel();
         }
     }

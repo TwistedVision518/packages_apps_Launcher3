@@ -10,21 +10,15 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.view.CrossWindowBlurListeners;
 import android.view.View;
 
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 
-import com.android.internal.graphics.drawable.AxBlurCustomization;
-import com.android.internal.graphics.drawable.AxBlurRimPainter;
-import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
-import com.android.launcher3.LauncherPrefs;
-
 /**
- * Bounded frosted glass drawable for Caddy cards, floating edit toolbar, and category sheets.
- * Mirrors Launcher3's {@code SpotlightGlass} and {@code QuickstepBackgroundBlurHelper} blur stack
- * with {@link AxBlurCustomization} and {@link AxBlurRimPainter}.
+ * Cohesive frosted-glass surface drawable for Caddy cards, floating search pill, overflow menu,
+ * and category sheets. Avoids cross-window {@code BackgroundBlurDrawable} so elements inside
+ * All Apps never punch bright raw-wallpaper holes through the All Apps scrim or stutter on scroll.
  */
 final class CaddyGlassDrawable extends Drawable {
     private final View mOwner;
@@ -33,11 +27,8 @@ final class CaddyGlassDrawable extends Drawable {
     private final Paint mStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF mRect = new RectF();
     private final Path mPath = new Path();
-    private final AxBlurCustomization mCustomization;
-    private final AxBlurRimPainter mRimPainter = new AxBlurRimPainter();
 
     private CaddyAppLibrary.CardShape mShape;
-    @Nullable private BackgroundBlurDrawable mBlur;
     private int mAlpha = 255;
     private float mHighlightProgress = 0f;
 
@@ -45,7 +36,6 @@ final class CaddyGlassDrawable extends Drawable {
         mOwner = owner;
         mShape = shape;
         mSheet = sheet;
-        mCustomization = AxBlurCustomization.getInstance(owner.getContext());
         mFillPaint.setStyle(Paint.Style.FILL);
         mStrokePaint.setStyle(Paint.Style.STROKE);
     }
@@ -136,83 +126,22 @@ final class CaddyGlassDrawable extends Drawable {
         }
         Context context = mOwner.getContext();
         float density = context.getResources().getDisplayMetrics().density;
-        float radius = resolveCornerRadius(bounds.width(), bounds.height());
 
-        boolean live = mSheet
-                && canvas.isHardwareAccelerated()
-                && CrossWindowBlurListeners.getInstance().isCrossWindowBlurEnabled()
-                && LauncherPrefs.BLUR_DEPTH.get(context) > 0
-                && mOwner.getViewRootImpl() != null;
-
-        AxBlurCustomization.State state = mCustomization.getState();
-        AxBlurCustomization.Rim rim = state.rim;
-
-        if (live) {
-            if (mBlur == null) {
-                mBlur = mOwner.getViewRootImpl().createBackgroundBlurDrawable();
-                if (mBlur != null) {
-                    mOwner.postInvalidateOnAnimation();
-                }
-            }
-            if (mBlur != null) {
-                float defaultBlurPx = (mSheet ? 28f : 18f) * density;
-                int resolvedRadius = Math.round(state.resolveRadius(context, defaultBlurPx));
-                mBlur.setBlurRadius(resolvedRadius);
-                if (rim != null && rim.isLiquidGlass()) {
-                    mBlur.setLiquidGlass(
-                            rim.resolveLiquidRefractionPx(density),
-                            rim.resolveLiquidBevelWidthPx(density),
-                            rim.resolveLiquidChroma(),
-                            rim.resolveLiquidEdgePower());
-                } else {
-                    mBlur.setLiquidGlass(0f, 0f, 0f, 0f);
-                }
-                mBlur.setCornerRadius(radius);
-                mBlur.setColor(0);
-                mBlur.setAlpha(mAlpha);
-                mBlur.setBounds(bounds);
-                mBlur.draw(canvas);
-            }
-        } else {
-            release();
-        }
-
-        int surfaceColor = CaddyStyle.surfaceColor(context, mSheet, live);
+        int surfaceColor = CaddyStyle.surfaceColor(context, mSheet, false);
         mFillPaint.setColor(surfaceColor);
         mFillPaint.setAlpha((surfaceColor >>> 24) * mAlpha / 255);
         canvas.drawPath(mPath, mFillPaint);
 
-        if (mSheet && rim != null && rim.enabled) {
-            mRimPainter.draw(
-                    canvas,
-                    rim,
-                    density,
-                    bounds.left,
-                    bounds.top,
-                    bounds.right,
-                    bounds.bottom,
-                    radius,
-                    null,
-                    null,
-                    mAlpha,
-                    mFillPaint.getColorFilter());
-        } else {
-            int baseStrokeAlpha = mSheet ? 44 : 30;
-            int strokeAlpha = Math.round((baseStrokeAlpha + 130 * mHighlightProgress) * mAlpha / 255f);
-            mStrokePaint.setStrokeWidth(Math.max(1f, density * (1f + 0.85f * mHighlightProgress)));
-            mStrokePaint.setColor(ColorUtils.setAlphaComponent(
-                    CaddyStyle.textColor(context), Math.min(255, strokeAlpha)));
-            canvas.drawPath(mPath, mStrokePaint);
-        }
+        int baseStrokeAlpha = mSheet ? 44 : 30;
+        int strokeAlpha = Math.round((baseStrokeAlpha + 130 * mHighlightProgress) * mAlpha / 255f);
+        mStrokePaint.setStrokeWidth(Math.max(1f, density * (1f + 0.85f * mHighlightProgress)));
+        mStrokePaint.setColor(ColorUtils.setAlphaComponent(
+                CaddyStyle.textColor(context), Math.min(255, strokeAlpha)));
+        canvas.drawPath(mPath, mStrokePaint);
     }
 
-    /** Release compositor blur region when hidden or detached from window. */
+    /** No-op lifecycle hook kept for clean detach symmetry. */
     void release() {
-        if (mBlur != null) {
-            mBlur.setLiquidGlass(0f, 0f, 0f, 0f);
-            mBlur.setAlpha(0);
-            mBlur = null;
-        }
     }
 
     @Override
@@ -232,9 +161,6 @@ final class CaddyGlassDrawable extends Drawable {
             return;
         }
         mAlpha = alpha;
-        if (mBlur != null) {
-            mBlur.setAlpha(alpha);
-        }
         invalidateSelf();
     }
 
