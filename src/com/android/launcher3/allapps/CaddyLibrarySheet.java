@@ -1,7 +1,5 @@
 package com.android.launcher3.allapps;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -71,8 +69,6 @@ import java.util.function.Consumer;
 public class CaddyLibrarySheet extends AbstractFloatingView implements DragController.DragListener {
     private static final int MAX_PANEL_WIDTH_DP = 380;
     private static final int MAX_RECYCLER_HEIGHT_DP = 420;
-    private static final PathInterpolator OPEN_INTERPOLATOR = new PathInterpolator(0.25f, 0.0f, 0.15f, 1.0f);
-    private static final PathInterpolator CLOSE_INTERPOLATOR = new PathInterpolator(0.20f, 0.0f, 0.10f, 1.0f);
 
     private enum Mode {
         VIEW_CATEGORY,
@@ -1090,7 +1086,7 @@ public class CaddyLibrarySheet extends AbstractFloatingView implements DragContr
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (mIsClosing || mCurrentAnimator != null) {
+        if (mIsClosing || mSpringAnimator != null) {
             return true;
         }
         return super.dispatchTouchEvent(ev);

@@ -24,7 +24,6 @@ import androidx.core.graphics.ColorUtils;
 import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
-import androidx.fragment.app.FragmentActivity;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.R;
@@ -130,16 +129,10 @@ public class CaddySearchPillView extends LinearLayout {
 
     private void openHiddenApps() {
         Context ctx = mActivityContext.asContext();
-        Runnable launch = () -> {
+        Utilities.showLockScreen(ctx, ctx.getString(R.string.trust_apps_manager_name), () -> {
             Intent intent = new Intent(ctx, TrustAppsActivity.class);
             ctx.startActivity(intent);
-        };
-        if (ctx instanceof FragmentActivity activity) {
-            Utilities.showLockScreen(activity,
-                    ctx.getString(R.string.trust_apps_manager_name), launch);
-        } else {
-            launch.run();
-        }
+        });
     }
 
     @Override
