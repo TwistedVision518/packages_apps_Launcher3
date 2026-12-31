@@ -198,6 +198,7 @@ public class CaddyCardView extends LinearLayout {
         mCallbacks = callbacks;
 
         mGlassDrawable.setShape(category.resolvedShape);
+        applyGridPadding(category.size, category.resolvedShape);
         mLabel.setText(category.title);
         mLabel.setTextColor(CaddyStyle.textColor(getContext()));
         mRemoveBadge.setContentDescription(getContext().getString(
@@ -451,6 +452,32 @@ public class CaddyCardView extends LinearLayout {
 
     void setShape(CaddyAppLibrary.CardShape shape) {
         mGlassDrawable.setShape(shape);
+        if (mCategory != null) {
+            applyGridPadding(mCategory.size, shape);
+        }
+    }
+
+    private void applyGridPadding(CaddyAppLibrary.CardSize size, CaddyAppLibrary.CardShape shape) {
+        int padH;
+        int padV;
+        if (shape == CaddyAppLibrary.CardShape.ROUNDED) {
+            if (size == CaddyAppLibrary.CardSize.COMPACT_2X2) {
+                padH = dp(18);
+                padV = dp(18);
+            } else if (size == CaddyAppLibrary.CardSize.WIDE_4X1) {
+                padH = dp(16);
+                padV = dp(8);
+            } else {
+                padH = dp(18);
+                padV = dp(12);
+            }
+        } else {
+            padH = dp(10);
+            padV = dp(size == CaddyAppLibrary.CardSize.WIDE_4X1 ? 8 : 10);
+        }
+        if (mIconGrid.getPaddingLeft() != padH || mIconGrid.getPaddingTop() != padV) {
+            mIconGrid.setPadding(padH, padV, padH, padV);
+        }
     }
 
     void setEditMode(boolean editMode, boolean animate) {
@@ -521,9 +548,7 @@ public class CaddyCardView extends LinearLayout {
         mIconGrid.setColumnCount(cols);
         mIconGrid.setRowCount(rows);
 
-        int padH = dp(size == CaddyAppLibrary.CardSize.WIDE_4X1 ? 10 : 10);
-        int padV = dp(size == CaddyAppLibrary.CardSize.WIDE_4X1 ? 8 : 10);
-        mIconGrid.setPadding(padH, padV, padH, padV);
+        applyGridPadding(size, category.resolvedShape);
 
         List<AppInfo> apps = category.apps;
         int totalSlots = cols * rows;

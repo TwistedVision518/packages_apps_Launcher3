@@ -216,7 +216,7 @@ public final class CaddyAppLibrary {
     }
 
     private static final class LayoutConfig {
-        CardShape defaultShape = CardShape.ROUNDED;
+        CardShape defaultShape = CardShape.SQUIRCLE;
         final List<CardSpec> specs = new ArrayList<>();
     }
 
@@ -399,7 +399,7 @@ public final class CaddyAppLibrary {
 
     public static CardShape getDefaultShape(Context context, List<AppInfo> apps) {
         if (apps == null || apps.isEmpty()) {
-            return CardShape.ROUNDED;
+            return CardShape.SQUIRCLE;
         }
         return readLayoutConfig(context, apps).defaultShape;
     }
@@ -548,7 +548,7 @@ public final class CaddyAppLibrary {
             return config;
         }
         config.defaultShape = CardShape.fromKey(
-                profile.optString(KEY_DEFAULT_SHAPE, null), CardShape.ROUNDED);
+                profile.optString(KEY_DEFAULT_SHAPE, null), CardShape.SQUIRCLE);
         JSONArray cards = profile.optJSONArray(KEY_CARDS);
         if (cards != null) {
             for (int i = 0; i < cards.length(); i++) {

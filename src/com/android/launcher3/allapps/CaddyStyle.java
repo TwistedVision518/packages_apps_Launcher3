@@ -50,12 +50,12 @@ final class CaddyStyle {
     static float cornerRadiusPx(Context context, CaddyAppLibrary.CardShape shape,
             float width, float height) {
         float minDim = Math.min(width, height);
-        float maxR = minDim * 0.44f;
+        float maxR = minDim * 0.49f;
         return switch (shape) {
-            case SQUIRCLE -> Math.min(dp(context, 32), maxR);
             case SOFT -> Math.min(dp(context, 16), maxR);
-            case PILL -> Math.min(dp(context, 38), minDim * 0.30f);
-            case ROUNDED -> Math.min(dp(context, 26), maxR);
+            case SQUIRCLE -> Math.min(dp(context, 28), maxR);
+            case PILL -> Math.min(dp(context, 38), minDim * 0.34f);
+            case ROUNDED -> maxR;
         };
     }
 
